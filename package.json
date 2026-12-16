@@ -1,0 +1,19 @@
+{
+  "name": "@steadmark/mcp",
+  "version": "0.1.0",
+  "description": "Connects the AI app on your computer (Claude Code, Codex, Claude Desktop, Cursor, VS Code) to SteadMark",
+  "private": true,
+  "repository": { "type": "git", "url": "git+https://github.com/cyberneticlabs/steadmark-mcp.git" },
+  "homepage": "https://github.com/cyberneticlabs/steadmark-mcp#readme",
+  "bugs": { "url": "https://github.com/cyberneticlabs/steadmark-mcp/issues" },
+  "type": "module",
+  "bin": { "steadmark-mcp": "./steadmark-mcp.mjs" },
+  "files": ["steadmark-mcp.mjs", "README.md", "CHANGELOG.md"],
+  "engines": { "node": ">=20" },
+  "publishConfig": { "access": "public" },
+  "scripts": {
+    "test": "node --test tests/helper.test.mjs",
+    "check:package": "node scripts/check-package.mjs",
+    "prepublishOnly": "npm test && npm run check:package"
+  }
+}
