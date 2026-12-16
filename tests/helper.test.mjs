@@ -13,8 +13,10 @@ async function setup(t, { secrets = ['good'], ...options } = {}) {
   return { server, pc }
 }
 
-test('the version in the file is the version of the package', () => {
-  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version
+test('the helper, the package and the plugins share one version', () => {
+  const versionOf = path => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url))).version
+  const version = versionOf('package.json')
+  for (const path of ['plugins/steadmark/plugin.json', 'plugins/steadmark/.claude-plugin/plugin.json']) assert.equal(versionOf(path), version, path)
   assert.match(readFileSync(HELPER, 'utf8'), new RegExp(`const VERSION = '${version.replaceAll('.', '\\.')}'`))
 })
 
@@ -197,4 +199,18 @@ test('a profile name cannot leave the settings folder', async (t) => {
   const { code, out } = await pc.run(['status', '--profile', join('..', 'x')])
   assert.equal(code, 1)
   assert.match(out, /not a valid name/)
+})
+
+test('install-skills copies the skills and does not replace them unasked', async (t) => {
+  const { pc } = await setup(t)
+  const folder = pc.path('my skills')
+  assert.equal((await pc.run(['install-skills', folder])).code, 0)
+  assert.ok(pc.exists('my skills', 'add-evidence', 'SKILL.md'))
+  pc.write('mine', 'my skills', 'add-evidence', 'SKILL.md')
+  const again = await pc.run(['install-skills', folder])
+  assert.equal(again.code, 1)
+  assert.match(again.out, /nothing was copied/)
+  assert.equal(readFileSync(pc.path('my skills', 'add-evidence', 'SKILL.md'), 'utf8'), 'mine')
+  assert.equal((await pc.run(['install-skills', folder, '--force'])).code, 0)
+  assert.notEqual(readFileSync(pc.path('my skills', 'add-evidence', 'SKILL.md'), 'utf8'), 'mine')
 })

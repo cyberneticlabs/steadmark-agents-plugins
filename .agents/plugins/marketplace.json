@@ -1,0 +1,12 @@
+{
+  "name": "steadmark",
+  "interface": { "displayName": "SteadMark" },
+  "plugins": [
+    {
+      "name": "steadmark",
+      "source": { "source": "local", "path": "./plugins/steadmark" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

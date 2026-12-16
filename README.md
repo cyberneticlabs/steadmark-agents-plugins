@@ -22,6 +22,28 @@ Works with Claude Code, Codex, Claude Desktop, Cursor and VS Code. Web and mobil
 
 Your AI app acts as you and can never do more than you can. Your organisation decides whether it may only look, suggest changes for you to approve, or make changes directly. Verifying, reviewing and deleting always stay with a person in SteadMark.
 
+## Skills and plugins (optional)
+
+They teach your AI app the usual SteadMark tasks: connecting, finding missing evidence, adding evidence and updating a control. Claude Code also gets `readiness-reviewer`, an agent that gives a read-only overview before an audit.
+
+**Claude Code**
+
+```
+claude plugin marketplace add cyberneticlabs/steadmark-mcp
+claude plugin install steadmark@steadmark
+```
+
+**Codex**
+
+```
+codex plugin marketplace add cyberneticlabs/steadmark-mcp
+codex plugin add steadmark@steadmark
+```
+
+**Other apps:** `npx -y @steadmark/mcp install-skills <folder your app reads skills from>`
+
+The plugin does not connect SteadMark by itself: you still run the command from the Connect page once.
+
 ## Everyday commands
 
 | To | Run |

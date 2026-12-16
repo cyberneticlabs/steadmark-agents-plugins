@@ -8,6 +8,7 @@
  *   status       [--profile NAME]   checks the stored key
  *   disconnect   --app NAME         removes SteadMark from the AI app and forgets the key
  *   upload       <file> --ticket ID [--profile NAME]   sends a file for an evidence upload ticket
+ *   install-skills <folder> [--force]   copies SteadMark's skills, for AI apps without a SteadMark plugin
  *   bridge       [--profile NAME]   the local MCP server the AI app starts: forwards each message to SteadMark
  *   token / headers   [--profile NAME]   a fresh access token, for set-ups that call SteadMark over HTTP themselves
  *
@@ -15,7 +16,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, platform } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -35,6 +36,11 @@ const APPS = {
   'claude-desktop': 'Claude Desktop',
   'cursor': 'Cursor',
   'vscode': 'VS Code',
+}
+const REPOSITORY = 'cyberneticlabs/steadmark-mcp'
+const PLUGIN_COMMANDS = {
+  'claude-code': [`claude plugin marketplace add ${REPOSITORY}`, 'claude plugin install steadmark@steadmark'],
+  'codex': [`codex plugin marketplace add ${REPOSITORY}`, 'codex plugin add steadmark@steadmark'],
 }
 const APP_LIST = Object.keys(APPS).join(' | ')
 
@@ -266,6 +272,7 @@ async function connect() {
   say(`  3/3 Adding SteadMark to ${APPS[app]}…`)
   register(app)
   say(`\n✓ Done. Restart ${APPS[app]}, then ask it: "What can you do in SteadMark?"`)
+  if (PLUGIN_COMMANDS[app]) say(`\nOptional: add SteadMark's skills, which teach ${APPS[app]} the usual tasks:\n  ${PLUGIN_COMMANDS[app].join('\n  ')}`)
 }
 
 function disconnect() {
@@ -328,6 +335,18 @@ async function status() {
   say(`✓ Connected: ${cfg.label} → ${cfg.mcpUrl} (version ${VERSION})`)
 }
 
+function installSkills() {
+  const target = positional[0]
+  if (!target) die('usage: steadmark-mcp install-skills <folder your AI app reads skills from> [--force]')
+  const source = join(dirname(SELF), 'plugins', 'steadmark', 'skills')
+  if (!existsSync(source)) die(`The skills are not next to this program. Run: npx -y ${PACKAGE}@latest install-skills <folder>`)
+  const names = readdirSync(source)
+  const present = names.filter(name => existsSync(join(target, name)))
+  if (present.length && !opts.force) die(`${target} already has ${present.join(', ')}, so nothing was copied. Add --force to replace them.`)
+  for (const name of names) cpSync(join(source, name), join(target, name), { recursive: true })
+  say(`✓ Copied ${names.length} skills to ${resolve(target)}: ${names.join(', ')}`)
+}
+
 /** Until there is a key, the AI app still gets a working server that says how to connect, instead of a failed one. */
 function answerWithoutKey(msg, problem) {
   const about = { name: 'steadmark', title: 'SteadMark', version: VERSION }
@@ -386,7 +405,7 @@ async function token() {
 }
 
 const COMMANDS = {
-  connect, disconnect, update, upload, status, bridge,
+  connect, disconnect, update, upload, status, bridge, 'install-skills': installSkills,
   token: async () => { process.stdout.write(await token()) },
   headers: async () => { process.stdout.write(JSON.stringify({ Authorization: `Bearer ${await token()}` })) },
 }

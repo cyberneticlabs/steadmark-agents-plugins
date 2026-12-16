@@ -1,0 +1,9 @@
+{
+  "name": "steadmark",
+  "version": "0.1.0",
+  "description": "Work on your SteadMark compliance from your AI app: find missing evidence, add files, report on your controls",
+  "author": { "name": "SteadMark" },
+  "homepage": "https://github.com/cyberneticlabs/steadmark-mcp#readme",
+  "repository": "https://github.com/cyberneticlabs/steadmark-mcp",
+  "keywords": ["compliance", "evidence", "audit", "iso27001", "gdpr"]
+}

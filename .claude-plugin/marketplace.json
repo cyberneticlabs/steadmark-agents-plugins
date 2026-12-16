@@ -1,0 +1,6 @@
+{
+  "name": "steadmark",
+  "description": "SteadMark for AI apps",
+  "owner": { "name": "SteadMark" },
+  "plugins": [{ "name": "steadmark", "source": "./plugins/steadmark", "description": "Work on your SteadMark compliance from your AI app: find missing evidence, add files, report on your controls" }]
+}

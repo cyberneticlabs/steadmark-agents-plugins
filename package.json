@@ -8,7 +8,7 @@
   "bugs": { "url": "https://github.com/cyberneticlabs/steadmark-mcp/issues" },
   "type": "module",
   "bin": { "steadmark-mcp": "./steadmark-mcp.mjs" },
-  "files": ["steadmark-mcp.mjs", "README.md", "CHANGELOG.md"],
+  "files": ["steadmark-mcp.mjs", "plugins/steadmark/skills", "README.md", "CHANGELOG.md"],
   "engines": { "node": ">=20" },
   "publishConfig": { "access": "public" },
   "scripts": {
