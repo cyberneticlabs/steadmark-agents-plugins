@@ -60,11 +60,11 @@ test('connect keeps the other servers of an app, and leaves a broken settings fi
 
 test('on Windows, connect never runs a program from the folder it was started in', { skip: process.platform !== 'win32' }, async (t) => {
   const { server, pc } = await setup(t, { programs: ['codex', 'code'] })
-  const planted = '@echo off\r\necho ran> "%USERPROFILE%\\planted.txt"\r\n'
+  const planted = mark => `@echo off\r\necho ran> "%USERPROFILE%\\${mark}"\r\n`
   await t.test('an AI app that is only in that folder is not found', async () => {
-    pc.write(planted, 'claude.cmd')
+    pc.write(planted('app-ran.txt'), 'claude.cmd')
     const { code, out } = await pc.run(['connect', server.key('good'), '--app', 'claude-code'])
-    assert.ok(!pc.exists('planted.txt'), 'the planted program did not run')
+    assert.ok(!pc.exists('app-ran.txt'), 'the planted program did not run')
     assert.equal(code, 1)
     assert.match(out, /Claude Code was not found/)
   })
@@ -75,10 +75,10 @@ test('on Windows, connect never runs a program from the folder it was started in
     assert.ok(pc.calls().some(c => c[0] === 'codex' && c[2] === 'add'))
   })
   await t.test('a program the AI app starts by name is not taken from that folder', async () => {
-    pc.write(planted, 'runtime.cmd')
+    pc.write(planted('runtime-ran.txt'), 'runtime.cmd')
     pc.write('@echo off\r\ncall runtime\r\n', 'bin', 'code.cmd')
     const { code } = await pc.run(['connect', server.key('good'), '--app', 'vscode'])
-    assert.ok(!pc.exists('planted.txt'), 'the planted program did not run')
+    assert.ok(!pc.exists('runtime-ran.txt'), 'the planted program did not run')
     assert.equal(code, 1)
   })
 })
