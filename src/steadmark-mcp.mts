@@ -16,9 +16,9 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, platform } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
@@ -39,7 +39,7 @@ const APPS = {
 }
 type AppName = keyof typeof APPS
 const isApp = (name: unknown): name is AppName => typeof name === 'string' && Object.hasOwn(APPS, name)
-const REPOSITORY = 'cyberneticlabs/steadmark-mcp'
+const REPOSITORY = 'cyberneticlabs/steadmark-agents-plugins'
 const PLUGIN_COMMANDS: Partial<Record<AppName, string[]>> = {
   'claude-code': [`claude plugin marketplace add ${REPOSITORY}`, 'claude plugin install steadmark@steadmark'],
   'codex': [`codex plugin marketplace add ${REPOSITORY}`, 'codex plugin add steadmark@steadmark'],
@@ -228,11 +228,23 @@ const notConnected = () => `SteadMark is not connected on this computer (profile
 // ── The AI apps on this computer ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function find(bin: string): string | null {
-  try {
-    const found = execFileSync(WINDOWS ? 'where' : 'which', [bin], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split(/\r?\n/).filter(Boolean)
-    return (WINDOWS ? found.find(p => /\.exe$/i.test(p)) ?? found.find(p => /\.(cmd|bat)$/i.test(p)) : found[0]) ?? null
-  }
+  if (WINDOWS) return findOnWindows(bin)
+  try { return execFileSync('which', [bin], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n').find(Boolean) ?? null }
   catch { return null }
+}
+
+/** Looks only in the folders of PATH. `where` also looks in the current folder, and first: a program someone left there would run. */
+function findOnWindows(bin: string): string | null {
+  const folders = (process.env.PATH ?? '').split(delimiter).map(folder => folder.replaceAll('"', '')).filter(isAbsolute)
+  for (const ending of ['.exe', '.cmd', '.bat']) {
+    for (const folder of folders) {
+      const path = join(folder, bin + ending)
+      // lstat, because the programs of Microsoft Store apps are links that cannot be followed.
+      try { if (!lstatSync(path).isDirectory()) return path }
+      catch {} // not in this folder
+    }
+  }
+  return null
 }
 
 /** Windows starts .cmd files only through cmd.exe, which reads the line twice: quote each argument, then escape what cmd.exe treats as special. */
@@ -244,12 +256,14 @@ function quoteForCmd(argument: string) {
 
 /** Starts a program and waits for it. Throws when it cannot start or reports a failure. */
 function run(path: string, args: string[]): void {
+  // On Windows this keeps the program, often a script that starts `node`, from taking one out of the current folder.
+  const env = { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' }
   if (!/\.(cmd|bat)$/i.test(path)) {
-    execFileSync(path, args, { stdio: 'ignore' })
+    execFileSync(path, args, { stdio: 'ignore', env })
     return
   }
   const line = [path.replace(/([()\][%!^"`<>&|;, *?])/g, '^$1'), ...args.map(quoteForCmd)].join(' ')
-  const { error, status } = spawnSync(process.env.comspec ?? 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { stdio: 'ignore', windowsVerbatimArguments: true })
+  const { error, status } = spawnSync(process.env.comspec ?? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'), ['/d', '/s', '/c', `"${line}"`], { stdio: 'ignore', env, windowsVerbatimArguments: true })
   if (error) throw error
   if (status !== 0) throw Object.assign(new Error(`exit ${status}`), { status })
 }

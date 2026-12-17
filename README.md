@@ -72,14 +72,14 @@ Claude Code also gets `readiness-reviewer`, an agent that gives a read-only over
 **Claude Code**
 
 ```
-claude plugin marketplace add cyberneticlabs/steadmark-mcp
+claude plugin marketplace add cyberneticlabs/steadmark-agents-plugins
 claude plugin install steadmark@steadmark
 ```
 
 **Codex**
 
 ```
-codex plugin marketplace add cyberneticlabs/steadmark-mcp
+codex plugin marketplace add cyberneticlabs/steadmark-agents-plugins
 codex plugin add steadmark@steadmark
 ```
 
