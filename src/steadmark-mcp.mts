@@ -256,12 +256,14 @@ function quoteForCmd(argument: string) {
 
 /** Starts a program and waits for it. Throws when it cannot start or reports a failure. */
 function run(path: string, args: string[]): void {
+  // On Windows this keeps the program, often a script that starts `node`, from taking one out of the current folder.
+  const env = { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' }
   if (!/\.(cmd|bat)$/i.test(path)) {
-    execFileSync(path, args, { stdio: 'ignore' })
+    execFileSync(path, args, { stdio: 'ignore', env })
     return
   }
   const line = [path.replace(/([()\][%!^"`<>&|;, *?])/g, '^$1'), ...args.map(quoteForCmd)].join(' ')
-  const { error, status } = spawnSync(process.env.comspec ?? 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { stdio: 'ignore', windowsVerbatimArguments: true })
+  const { error, status } = spawnSync(process.env.comspec ?? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'), ['/d', '/s', '/c', `"${line}"`], { stdio: 'ignore', env, windowsVerbatimArguments: true })
   if (error) throw error
   if (status !== 0) throw Object.assign(new Error(`exit ${status}`), { status })
 }
