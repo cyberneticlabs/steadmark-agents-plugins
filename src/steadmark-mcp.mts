@@ -12,9 +12,9 @@
  *   bridge       [--profile NAME]   the local MCP server the AI app starts: forwards each message to SteadMark
  *   token / headers   [--profile NAME]   a fresh access token, for set-ups that call SteadMark over HTTP themselves
  *
- * One file and no dependencies, on purpose: this program holds a person's credentials. See docs/protocol.md for what it sends.
+ * Compiled to one JavaScript file with no dependencies, on purpose: this program holds a person's credentials. See docs/protocol.md for what it sends.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, platform } from 'node:os'
@@ -37,28 +37,68 @@ const APPS = {
   'cursor': 'Cursor',
   'vscode': 'VS Code',
 }
+type AppName = keyof typeof APPS
+const isApp = (name: unknown): name is AppName => typeof name === 'string' && Object.hasOwn(APPS, name)
 const REPOSITORY = 'cyberneticlabs/steadmark-mcp'
-const PLUGIN_COMMANDS = {
+const PLUGIN_COMMANDS: Partial<Record<AppName, string[]>> = {
   'claude-code': [`claude plugin marketplace add ${REPOSITORY}`, 'claude plugin install steadmark@steadmark'],
   'codex': [`codex plugin marketplace add ${REPOSITORY}`, 'codex plugin add steadmark@steadmark'],
 }
 const APP_LIST = Object.keys(APPS).join(' | ')
 
+/** What is stored for one AI app. */
+interface Connection {
+  clientId: string
+  clientSecret: string
+  tokenUrl: string
+  mcpUrl: string
+  label: string
+  token?: string
+  tokenExpiresAt?: number
+  via?: 'connect' | 'env'
+  envKeyHash?: string
+}
+
+/** A JSON-RPC message, as far as this program looks into it. */
+interface Message {
+  id?: string | number | null
+  method?: string
+  params?: { protocolVersion?: string }
+}
+
+/** The parts of an answer that explain a refusal. */
+interface Answer {
+  error?: string | { message?: string } | null
+  error_description?: string
+  message?: string
+}
+
+/** What Node.js puts on the errors this program reports. */
+interface Failure {
+  message: string
+  code?: string
+  status?: number | null
+  cause?: { code?: string }
+}
+
+interface Entry { command: string, args: string[] }
+type Init = RequestInit & { headers: Record<string, string> }
+
 const argv = process.argv.slice(2)
-const cmd = argv[0]
-const positional = []
-const opts = {}
+const cmd = argv[0] ?? ''
+const positional: string[] = []
+const opts: Record<string, string | true> = {}
 for (let i = 1; i < argv.length; i++) {
   if (argv[i].startsWith('--')) opts[argv[i].slice(2)] = argv[i + 1] === undefined || argv[i + 1].startsWith('--') ? true : argv[++i]
   else positional.push(argv[i])
 }
-const app = opts.app
-const profile = String(opts.profile || app || 'default')
+const profile = String(opts.profile || opts.app || 'default')
 
-const say = msg => process.stdout.write(`${msg}\n`)
-const note = msg => process.stderr.write(`steadmark: ${msg}\n`)
-const die = (msg) => { process.stderr.write(`\n✗ ${msg}\n`); process.exit(1) }
-const sleep = ms => new Promise(done => setTimeout(done, ms))
+const say = (msg: string) => process.stdout.write(`${msg}\n`)
+const note = (msg: string) => process.stderr.write(`steadmark: ${msg}\n`)
+const die: (msg: string) => never = (msg) => { process.stderr.write(`\n✗ ${msg}\n`); process.exit(1) }
+const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms))
+const failure = (e: unknown) => e as Failure
 
 if (!/^[\w-]{1,64}$/.test(profile)) die(`"${profile}" is not a valid name: use letters, digits, - and _.`)
 
@@ -66,11 +106,11 @@ if (!/^[\w-]{1,64}$/.test(profile)) die(`"${profile}" is not a valid name: use l
 
 const dir = join(homedir(), '.config', 'steadmark-mcp')
 const INSTALLED = join(dir, 'bin', 'steadmark-mcp.mjs')
-const fileOf = name => join(dir, `${name}.json`)
-const load = (name = profile) => { try { return JSON.parse(readFileSync(fileOf(name), 'utf8')) } catch { return null } }
+const fileOf = (name: string) => join(dir, `${name}.json`)
+const load = (name = profile): Connection | null => { try { return JSON.parse(readFileSync(fileOf(name), 'utf8')) as Connection } catch { return null } }
 
 /** Writes beside the target and renames, so an interruption leaves the old file whole. */
-function writeWhole(path, content, mode) {
+function writeWhole(path: string, content: string | Uint8Array, mode?: number) {
   const temporary = `${path}.${process.pid}.tmp`
   try {
     writeFileSync(temporary, content, mode ? { mode } : {})
@@ -83,7 +123,7 @@ function writeWhole(path, content, mode) {
 }
 
 /** The key file holds a secret: directory 0700, file 0600. */
-function save(data, name = profile) {
+function save(data: Connection, name = profile) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   try { chmodSync(dir, 0o700) } catch {}
   writeWhole(fileOf(name), JSON.stringify(data, null, 2), 0o600)
@@ -98,11 +138,11 @@ function installCopy() {
 
 // ── The connection key ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function decodeKey(key) {
-  const version = /^smk(\d+)\./.exec(key ?? '')?.[1]
+function decodeKey(key: string): Connection {
+  const version = /^smk(\d+)\./.exec(key)?.[1]
   if (!version) throw new Error(`That does not look like a SteadMark connection key (it starts with "smk1."). Copy it again from ${WHERE_TO_CONNECT}.`)
   if (version !== '1') throw new Error(`This key needs a newer version of this program. Run: ${UPDATE_COMMAND}`)
-  let k
+  let k: { c?: string, s?: string, t?: string, m?: string, l?: string } | null
   try { k = JSON.parse(Buffer.from(key.slice(5), 'base64url').toString('utf8')) }
   catch { k = null }
   if (!k?.c || !k.s || !k.t || !k.m) throw new Error(`The connection key is incomplete. Copy the whole command again from ${WHERE_TO_CONNECT}.`)
@@ -114,7 +154,7 @@ function decodeKey(key) {
   return { clientId: k.c, clientSecret: k.s, tokenUrl: k.t, mcpUrl: k.m, label: k.l ?? 'SteadMark' }
 }
 
-function askForKey() {
+function askForKey(): Promise<string> {
   const silent = new Writable({ write: (_chunk, _encoding, done) => done() })
   process.stdout.write('Paste your connection key and press Enter (it is not shown): ')
   return new Promise((done) => {
@@ -127,42 +167,45 @@ function askForKey() {
 
 // ── Talking to SteadMark ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const unreachable = (what, e) => new Error(`Could not reach ${what} (${e.cause?.code ?? e.message}). Check your internet connection.`)
+const unreachable = (what: string, e: unknown) => new Error(`Could not reach ${what} (${failure(e).cause?.code ?? failure(e).message}). Check your internet connection.`)
 
-async function mint(cfg) {
-  let res
+async function mint(cfg: Connection) {
+  let res: Response
   try {
     res = await fetch(cfg.tokenUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': USER_AGENT }, body: JSON.stringify({ grant_type: 'client_credentials', client_id: cfg.clientId, client_secret: cfg.clientSecret }) })
   }
   catch (e) { throw unreachable('the sign-in service', e) }
-  const body = await res.json().catch(() => ({}))
+  const body = await res.json().catch(() => ({})) as Answer & { access_token?: string, expires_in?: number | string }
   if (res.status === 401) throw new Error(`This connection key no longer works: it was replaced, paused or removed. Get a new one from ${WHERE_TO_CONNECT}.`)
   if (res.status === 429) throw new Error(`Too many sign-ins for this connection; try again in ${res.headers.get('retry-after') ?? 60} seconds.`)
-  if (!res.ok || !body.access_token) throw new Error(`The sign-in service answered ${res.status}: ${body.error_description ?? body.error?.message ?? (typeof body.error === 'string' ? body.error : body.message) ?? 'no reason given'}`)
+  if (!res.ok || !body.access_token) throw new Error(`The sign-in service answered ${res.status}: ${body.error_description ?? (typeof body.error === 'string' ? body.error : body.error?.message) ?? body.message ?? 'no reason given'}`)
   return { token: body.access_token, tokenExpiresAt: Date.now() + (Number(body.expires_in) || 3600) * 1000 }
 }
 
 /** A connection that keeps its access token fresh. `persist: false` is used to check a new key before anything is stored. */
-function session(cfg, { persist = true, name = profile } = {}) {
+function session(cfg: Connection, { persist = true, name = profile } = {}) {
   let current = cfg
   return {
-    async token({ fresh = false } = {}) {
-      if (!fresh && current.token && current.tokenExpiresAt - 60_000 > Date.now()) return current.token
+    async token({ fresh = false } = {}): Promise<string> {
+      if (!fresh && current.token && (current.tokenExpiresAt ?? 0) - 60_000 > Date.now()) return current.token
       const minted = await mint(current)
       current = { ...current, ...minted }
       // Another process may have stored a new key meanwhile: never write the old one back over it.
-      if (persist && load(name)?.clientSecret === current.clientSecret) save({ ...load(name), ...minted }, name)
-      return current.token
+      const stored = persist ? load(name) : null
+      if (stored && stored.clientSecret === current.clientSecret) save({ ...stored, ...minted }, name)
+      return minted.token
     },
     get config() { return current },
   }
 }
 
+type Session = ReturnType<typeof session>
+
 const MAX_WAIT_S = 60
 
 /** Sends with a bearer. A 401 gets a fresh token once; a 429 waits as long as it is asked to (at most a minute), twice. */
-async function send(s, url, init) {
-  const go = async (options) => {
+async function send(s: Session, url: string, init: Init) {
+  const go = async (options?: { fresh?: boolean }) => {
     const bearer = await s.token(options)
     try { return await fetch(url, { ...init, headers: { ...init.headers, 'user-agent': USER_AGENT, 'authorization': `Bearer ${bearer}` } }) }
     catch (e) { throw unreachable('SteadMark', e) }
@@ -178,13 +221,13 @@ async function send(s, url, init) {
   return res
 }
 
-const post = (s, message) => send(s, s.config.mcpUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'accept': 'application/json, text/event-stream' }, body: JSON.stringify(message) })
+const post = (s: Session, message: object) => send(s, s.config.mcpUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'accept': 'application/json, text/event-stream' }, body: JSON.stringify(message) })
 
 const notConnected = () => `SteadMark is not connected on this computer (profile "${profile}"). Open ${WHERE_TO_CONNECT} and run the command it shows.`
 
 // ── The AI apps on this computer ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function find(bin) {
+function find(bin: string): string | null {
   try {
     const found = execFileSync(WINDOWS ? 'where' : 'which', [bin], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split(/\r?\n/).filter(Boolean)
     return (WINDOWS ? found.find(p => /\.exe$/i.test(p)) ?? found.find(p => /\.(cmd|bat)$/i.test(p)) : found[0]) ?? null
@@ -193,29 +236,35 @@ function find(bin) {
 }
 
 /** Windows starts .cmd files only through cmd.exe, which reads the line twice: quote each argument, then escape what cmd.exe treats as special. */
-function quoteForCmd(argument) {
+function quoteForCmd(argument: string) {
   const meta = /([()\][%!^"`<>&|;, *?])/g
   const quoted = `"${argument.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`
   return quoted.replace(meta, '^$1').replace(meta, '^$1')
 }
 
-function run(path, args) {
-  if (!/\.(cmd|bat)$/i.test(path)) return execFileSync(path, args, { stdio: 'ignore' })
+/** Starts a program and waits for it. Throws when it cannot start or reports a failure. */
+function run(path: string, args: string[]): void {
+  if (!/\.(cmd|bat)$/i.test(path)) {
+    execFileSync(path, args, { stdio: 'ignore' })
+    return
+  }
   const line = [path.replace(/([()\][%!^"`<>&|;, *?])/g, '^$1'), ...args.map(quoteForCmd)].join(' ')
-  return execFileSync(process.env.comspec ?? 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { stdio: 'ignore', windowsVerbatimArguments: true })
+  const { error, status } = spawnSync(process.env.comspec ?? 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { stdio: 'ignore', windowsVerbatimArguments: true })
+  if (error) throw error
+  if (status !== 0) throw Object.assign(new Error(`exit ${status}`), { status })
 }
 
-const bridgeCommand = name => ({ command: process.execPath, args: [INSTALLED, 'bridge', '--profile', name] })
+const bridgeCommand = (name: string): Entry => ({ command: process.execPath, args: [INSTALLED, 'bridge', '--profile', name] })
 
-function settingsPath(which) {
+function settingsPath(which: 'claude-desktop' | 'cursor') {
   if (which === 'cursor') return join(homedir(), '.cursor', 'mcp.json')
   if (platform() === 'darwin') return join(homedir(), 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
   if (WINDOWS) return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Claude', 'claude_desktop_config.json')
   return join(homedir(), '.config', 'Claude', 'claude_desktop_config.json')
 }
 
-function patchSettings(path, entry) {
-  let settings = {}
+function patchSettings(path: string, entry: Entry | null) {
+  let settings: { mcpServers?: Record<string, unknown> } = {}
   if (existsSync(path)) {
     try { settings = JSON.parse(readFileSync(path, 'utf8')) }
     catch { throw new Error(`${path} is not valid JSON, so it was left unchanged. Fix or remove it, then run this again.`) }
@@ -229,10 +278,10 @@ function patchSettings(path, entry) {
 }
 
 /** Adds SteadMark to the AI app, or removes it. Throws with a message for the person. */
-function register(which, { remove = false } = {}) {
+function register(which: AppName, { remove = false } = {}): void {
   const entry = bridgeCommand(which)
   const label = APPS[which]
-  const need = (bin, hint = '') => find(bin) ?? (() => { throw new Error(`${label} was not found on this computer${hint}. Install it, then run this again.`) })()
+  const need = (bin: string, hint = '') => find(bin) ?? (() => { throw new Error(`${label} was not found on this computer${hint}. Install it, then run this again.`) })()
   if (which === 'claude-desktop' || which === 'cursor') return patchSettings(settingsPath(which), remove ? null : entry)
   if (which === 'vscode') {
     if (remove) throw new Error('VS Code has no command for this. Open its Command Palette → MCP: List Servers → steadmark → Uninstall.')
@@ -246,17 +295,17 @@ function register(which, { remove = false } = {}) {
   if (!remove) attempt(label, () => run(bin, ['mcp', 'add', ...scope, 'steadmark', '--', entry.command, ...entry.args]))
 }
 
-function attempt(label, action) {
+function attempt(label: string, action: () => unknown) {
   try { action() }
-  catch (e) { throw new Error(`${label} refused to add SteadMark (${e.code ?? `exit ${e.status}`}). Update ${label}, then run this again.`) }
+  catch (e) { throw new Error(`${label} refused to add SteadMark (${failure(e).code ?? `exit ${failure(e).status}`}). Update ${label}, then run this again.`) }
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const needApp = () => { if (!APPS[app]) die(`Say which AI app: --app ${APP_LIST}`) }
+const needApp = (): AppName => isApp(opts.app) ? opts.app : die(`Say which AI app: --app ${APP_LIST}`)
 
 async function connect() {
-  needApp()
+  const app = needApp()
   const key = decodeKey(positional[0] ?? await askForKey())
   say(`Connecting ${APPS[app]} to SteadMark…`)
   // Nothing on this computer changes until the new key has worked end to end.
@@ -265,21 +314,22 @@ async function connect() {
   await s.token({ fresh: true })
   say('  2/3 Checking SteadMark answers…')
   const res = await post(s, { jsonrpc: '2.0', id: 1, method: 'tools/list' })
-  const body = await res.json().catch(() => null)
-  if (!res.ok || body?.error) throw new Error(body?.error?.message ?? body?.message ?? `SteadMark answered ${res.status}`)
+  const body = await res.json().catch(() => null) as Answer | null
+  if (!res.ok || body?.error) throw new Error((typeof body?.error === 'string' ? null : body?.error?.message) ?? body?.message ?? `SteadMark answered ${res.status}`)
   installCopy()
   save({ ...s.config, via: 'connect', envKeyHash: load()?.envKeyHash }, app)
   say(`  3/3 Adding SteadMark to ${APPS[app]}…`)
   register(app)
   say(`\n✓ Done. Restart ${APPS[app]}, then ask it: "What can you do in SteadMark?"`)
-  if (PLUGIN_COMMANDS[app]) say(`\nOptional: add SteadMark's skills, which teach ${APPS[app]} the usual tasks:\n  ${PLUGIN_COMMANDS[app].join('\n  ')}`)
+  const plugin = PLUGIN_COMMANDS[app]
+  if (plugin) say(`\nOptional: add SteadMark's skills, which teach ${APPS[app]} the usual tasks:\n  ${plugin.join('\n  ')}`)
 }
 
 function disconnect() {
-  needApp()
-  let problem = null
+  const app = needApp()
+  let problem: string | null = null
   try { register(app, { remove: true }) }
-  catch (e) { problem = e.message }
+  catch (e) { problem = failure(e).message }
   rmSync(fileOf(app), { force: true })
   if (!storedProfiles().length) rmSync(dirname(INSTALLED), { recursive: true, force: true })
   say(problem ? `Forgot the key. ${problem}` : `✓ Removed SteadMark from ${APPS[app]} and forgot the key on this computer.`)
@@ -295,7 +345,7 @@ async function update() {
   let failed = false
   for (const name of names) {
     const cfg = load(name)
-    if (!cfg || !APPS[name]) continue
+    if (!cfg || !isApp(name)) continue
     try {
       if (cfg.via === 'env') {
         // Added with a button: the app's settings hold the key and start an older version.
@@ -303,12 +353,12 @@ async function update() {
         await session(cfg, { name }).token({ fresh: true })
       }
       register(name)
-      save({ ...load(name), via: 'connect' }, name)
+      save({ ...(load(name) ?? cfg), via: 'connect' }, name)
       say(`✓ ${APPS[name]} is up to date. Restart it.`)
     }
     catch (e) {
       failed = true
-      say(`✗ ${APPS[name]}: ${e.message}`)
+      say(`✗ ${APPS[name]}: ${failure(e).message}`)
     }
   }
   if (failed) process.exitCode = 1
@@ -317,13 +367,13 @@ async function update() {
 async function upload() {
   const path = positional[0]
   if (!path || typeof opts.ticket !== 'string') die('usage: steadmark-mcp upload <file> --ticket <ticket id> [--profile NAME]')
-  let bytes
+  let bytes: Buffer<ArrayBuffer>
   try { bytes = readFileSync(path) }
-  catch (e) { die(`Cannot read ${path}: ${e.code ?? e.message}`) }
+  catch (e) { die(`Cannot read ${path}: ${failure(e).code ?? failure(e).message}`) }
   const cfg = load()
   if (!cfg) die(notConnected())
   const res = await send(session(cfg), `${cfg.mcpUrl}/uploads/${encodeURIComponent(opts.ticket)}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: bytes })
-  const body = await res.json().catch(() => ({}))
+  const body = await res.json().catch(() => ({})) as Answer
   if (!res.ok) die(`${res.status} ${body.message ?? 'SteadMark gave no reason'}`)
   say(JSON.stringify(body))
 }
@@ -348,14 +398,15 @@ function installSkills() {
 }
 
 /** Until there is a key, the AI app still gets a working server that says how to connect, instead of a failed one. */
-function answerWithoutKey(msg, problem) {
+function answerWithoutKey(msg: Message, problem: string) {
   const about = { name: 'steadmark', title: 'SteadMark', version: VERSION }
-  const result = {
+  const results: Record<string, object> = {
     'initialize': { protocolVersion: msg.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: about, instructions: problem },
     'server/discover': { resultType: 'complete', supportedVersions: ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'], capabilities: { tools: {} }, instructions: problem, ttlMs: 0, cacheScope: 'private', _meta: { 'io.modelcontextprotocol/serverInfo': about } },
     'ping': {},
     'tools/list': { resultType: 'complete', tools: [] },
-  }[msg.method]
+  }
+  const result = results[msg.method ?? '']
   return result ? { jsonrpc: '2.0', id: msg.id, result } : { jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: problem } }
 }
 
@@ -368,32 +419,32 @@ function bridge() {
     const envKeyHash = createHash('sha256').update(envKey).digest('hex')
     if (load()?.envKeyHash !== envKeyHash) {
       try { save({ ...decodeKey(envKey), via: 'env', envKeyHash }) }
-      catch (e) { problem = e.message; note(e.message) }
+      catch (e) { problem = failure(e).message; note(problem) }
     }
   }
   if (!load()) note(problem)
-  const reply = obj => process.stdout.write(`${JSON.stringify(obj)}\n`)
+  const reply = (obj: object) => process.stdout.write(`${JSON.stringify(obj)}\n`)
   createInterface({ input: process.stdin }).on('line', async (line) => {
     if (!line.trim()) return
-    let msg
+    let msg: Message | Message[]
     try { msg = JSON.parse(line) }
     catch { return reply({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }) }
     const requests = (Array.isArray(msg) ? msg : [msg]).filter(m => m?.id !== undefined && m.method)
     const cfg = load()
     if (!cfg) return requests.forEach(m => reply(answerWithoutKey(m, problem)))
-    const refuse = (message, data) => requests.forEach(m => reply({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message, ...(data ? { data } : {}) } }))
+    const refuse = (message: string, data?: object) => requests.forEach(m => reply({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message, ...(data ? { data } : {}) } }))
     try {
       const res = await post(session(cfg), msg)
       if (res.status === 202) return
-      const body = await res.json().catch(() => null)
+      const body = await res.json().catch(() => null) as Answer | null
       if (res.ok && body) return reply(body)
       const text = body?.message ?? `SteadMark answered ${res.status}`
       note(`${res.status} ${text}`)
       refuse(text, { status: res.status, reason: body?.error ?? null })
     }
     catch (e) {
-      note(e.message)
-      refuse(e.message)
+      note(failure(e).message)
+      refuse(failure(e).message)
     }
   })
 }
@@ -404,17 +455,17 @@ async function token() {
   return session(cfg).token()
 }
 
-const COMMANDS = {
+const COMMANDS: Record<string, () => unknown> = {
   connect, disconnect, update, upload, status, bridge, 'install-skills': installSkills,
   token: async () => { process.stdout.write(await token()) },
   headers: async () => { process.stdout.write(JSON.stringify({ Authorization: `Bearer ${await token()}` })) },
 }
 
 if (cmd === '--version' || cmd === 'version') say(VERSION)
-else if (!Object.hasOwn(COMMANDS, cmd ?? '')) {
+else if (!Object.hasOwn(COMMANDS, cmd)) {
   die(`To connect an AI app, open ${WHERE_TO_CONNECT} and run the command it shows.\n\n  steadmark-mcp connect [key] --app ${APP_LIST}\n  steadmark-mcp update | status | disconnect --app NAME | upload <file> --ticket ID`)
 }
 else {
   try { await COMMANDS[cmd]() }
-  catch (e) { die(e.message) }
+  catch (e) { die(failure(e).message) }
 }

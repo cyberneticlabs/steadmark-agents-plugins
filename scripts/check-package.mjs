@@ -10,6 +10,7 @@ const [{ files }] = JSON.parse(execSync('npm pack --dry-run --json --ignore-scri
 const tracked = execSync('git ls-files', { encoding: 'utf8' }).trim().split('\n').filter(Boolean)
 
 const problems = files.filter(f => !ALLOWED.includes(f.path) && !/^plugins\/steadmark\/(README|skills\/[\w-]+\/(SKILL|references\/[\w-]+))\.md$/.test(f.path)).map(f => `${f.path}: not in the allowed list`)
+if (!files.some(f => f.path === 'steadmark-mcp.mjs')) problems.push('steadmark-mcp.mjs: missing, run npm run build first')
 for (const kind of ['dependencies', 'optionalDependencies', 'peerDependencies']) if (pkg[kind]) problems.push(`package.json: ${kind} are not allowed`)
 for (const script of ['preinstall', 'install', 'postinstall', 'prepare']) if (pkg.scripts?.[script]) problems.push(`package.json: the ${script} script is not allowed`)
 const KEYS = [/\bsmk\d\.[\w-]{40,}/, /\beyJ[\w-]{20,}\.[\w-]{20,}/, /-----BEGIN [A-Z ]*PRIVATE KEY/, /\bnpm_[A-Za-z0-9]{30,}/]

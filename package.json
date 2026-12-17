@@ -12,8 +12,14 @@
   "engines": { "node": ">=20" },
   "publishConfig": { "access": "public" },
   "scripts": {
+    "build": "tsc",
+    "pretest": "npm run build",
     "test": "node --test tests/helper.test.mjs",
     "check:package": "node scripts/check-package.mjs",
     "prepublishOnly": "npm test && npm run check:package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^7.0.2"
   }
 }
