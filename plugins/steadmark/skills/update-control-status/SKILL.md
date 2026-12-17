@@ -13,7 +13,7 @@ description: Report how a SteadMark control is operating, or mark a requirement 
 
 ## Report how it is operating
 
-Use `report_control_status`, for controls the person owns. Take the status and the note from what they told you. If they did not say how it is operating, ask; never work it out yourself. Add a target date only if they gave one.
+Use `report_control_status`, for controls the person owns. Take the status and the note from what they told you. If they did not say how it is operating, ask; never work it out yourself. [references/statuses.md](references/statuses.md) says what each status means. A note is needed when the status is `failing` or differs from the last report. Add a target date only if they gave one.
 
 ## Mark a requirement implemented
 
@@ -28,5 +28,7 @@ Use `set_requirement_implementation` with the `requirementRevision` from `get_co
 - `status: "applied"`: say what changed.
 - 409: someone changed it meanwhile. Read it again, check that the change still makes sense, and retry once.
 - Any other refusal: show the message as it is, and do not look for a way around it.
+
+For limits and what each tool needs, read [references/tools.md](references/tools.md).
 
 Verifying, reviewing, deciding exclusions, confirming the Statement of Applicability and closing findings are for a person in SteadMark.

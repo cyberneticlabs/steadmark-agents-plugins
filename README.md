@@ -22,9 +22,52 @@ Works with Claude Code, Codex, Claude Desktop, Cursor and VS Code. Web and mobil
 
 Your AI app acts as you and can never do more than you can. Your organisation decides whether it may only look, suggest changes for you to approve, or make changes directly. Verifying, reviewing and deleting always stay with a person in SteadMark.
 
+## How a change works
+
+Unless your organisation chose otherwise, your AI app only suggests changes:
+
+1. You ask for something, for example "mark A.5.1 as implemented".
+2. Your AI app sends the suggestion and gives you a link. Nothing has changed yet.
+3. You approve or reject it in **SteadMark → AI agents → Proposals**.
+4. Once approved, it is applied and recorded under your name.
+
+A suggestion that nobody approves expires after 24 hours.
+
+## Tools
+
+| Tool | What it does | Changes something |
+|---|---|---|
+| `get_context` | Says who you are connected as and what the app may do | No |
+| `list_frameworks` | Lists your frameworks and their progress | No |
+| `list_controls` | Lists controls, all you can see or only your own | No |
+| `get_control` | Shows one control, its requirements and its evidence | No |
+| `list_people` | Lists people and their roles | No |
+| `get_upload_status` | Says whether an uploaded file has arrived and was approved | No |
+| `begin_evidence_upload` | Starts adding a file as evidence | Yes |
+| `set_evidence_links` | Changes which requirements a file proves | Yes |
+| `set_requirement_implementation` | Marks a requirement as implemented, or not | Yes |
+| `report_control_status` | Reports how a control you own is working | Yes |
+| `assign_control_owner` | Makes someone the owner of a control | Yes |
+
+## Good to know
+
+- **Files:** pdf, docx, xlsx, csv, png, jpg, jpeg and txt, up to 25 MB each. SteadMark checks every file for viruses before storing it.
+- **Evidence content:** through SteadMark, your AI app sees the names of stored files, and their descriptions if your organisation allows it. It never gets what is inside them.
+- **Limits:** 60 requests a minute for each connection, and 100 controls in one list.
+- **Never possible from an AI app:** deleting evidence, verifying or reviewing a requirement, deciding exclusions, confirming the Statement of Applicability and deciding findings.
+
 ## Skills and plugins (optional)
 
-They teach your AI app the usual SteadMark tasks: connecting, finding missing evidence, adding evidence and updating a control. Claude Code also gets `readiness-reviewer`, an agent that gives a read-only overview before an audit.
+They teach your AI app the usual SteadMark tasks. You do not have to name them: just ask.
+
+| Skill | Helps with |
+|---|---|
+| `connect-steadmark` | Connecting, updating, and finding out why it does not work |
+| `find-evidence-gaps` | What is missing, and what to do first |
+| `add-evidence` | Adding a file, or changing what it proves |
+| `update-control-status` | Reporting how a control is working, or marking a requirement as implemented |
+
+Claude Code also gets `readiness-reviewer`, an agent that gives a read-only overview before an audit.
 
 **Claude Code**
 
@@ -73,6 +116,10 @@ App names: `claude-code`, `codex`, `claude-desktop`, `cursor`, `vscode`. Removin
 - **The key in app settings.** The "Add to Cursor" and "Add to VS Code" buttons store the key in that app's settings.
 - **If a key may have leaked.** Reconnect or remove the app in SteadMark → AI agents. SteadMark refuses the old connection at once.
 - **What it sends** is described in [docs/protocol.md](docs/protocol.md).
+
+## Versions
+
+The version on your computer stays as it is until you run the update command. Plugins update separately: `claude plugin update steadmark@steadmark` in Claude Code, `codex plugin marketplace upgrade steadmark` in Codex. [CHANGELOG.md](CHANGELOG.md) lists what changed.
 
 ## Development
 

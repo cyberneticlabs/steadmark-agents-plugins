@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { copyFileSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { computer, fakeSteadMark, HELPER } from './support.mjs'
@@ -206,6 +206,7 @@ test('install-skills copies the skills and does not replace them unasked', async
   const folder = pc.path('my skills')
   assert.equal((await pc.run(['install-skills', folder])).code, 0)
   assert.ok(pc.exists('my skills', 'add-evidence', 'SKILL.md'))
+  assert.ok(pc.exists('my skills', 'add-evidence', 'references', 'tools.md'))
   pc.write('mine', 'my skills', 'add-evidence', 'SKILL.md')
   const again = await pc.run(['install-skills', folder])
   assert.equal(again.code, 1)
@@ -213,4 +214,20 @@ test('install-skills copies the skills and does not replace them unasked', async
   assert.equal(readFileSync(pc.path('my skills', 'add-evidence', 'SKILL.md'), 'utf8'), 'mine')
   assert.equal((await pc.run(['install-skills', folder, '--force'])).code, 0)
   assert.notEqual(readFileSync(pc.path('my skills', 'add-evidence', 'SKILL.md'), 'utf8'), 'mine')
+})
+
+test('each skill links every one of its reference pages, and shared pages are identical', () => {
+  const skills = new URL('../plugins/steadmark/skills/', import.meta.url)
+  const seen = new Map()
+  for (const skill of readdirSync(skills)) {
+    const text = readFileSync(new URL(`${skill}/SKILL.md`, skills), 'utf8')
+    const linked = [...new Set([...text.matchAll(/\]\((references\/[\w-]+\.md)\)/g)].map(m => m[1]))].sort()
+    const folder = new URL(`${skill}/references/`, skills)
+    assert.deepEqual(existsSync(folder) ? readdirSync(folder).map(f => `references/${f}`).sort() : [], linked, skill)
+    for (const page of linked) {
+      const body = readFileSync(new URL(`${skill}/${page}`, skills), 'utf8')
+      assert.equal(body, seen.get(page) ?? body, `${skill}/${page} differs from its copy in another skill`)
+      seen.set(page, body)
+    }
+  }
 })

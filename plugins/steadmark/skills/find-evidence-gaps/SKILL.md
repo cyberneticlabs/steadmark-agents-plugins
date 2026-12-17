@@ -12,7 +12,7 @@ This only reads. It changes nothing.
 3. Call `list_controls` with `mine: true`. Leave `mine` out only if they ask about the whole organisation.
    - At most 100 controls come back. If `truncated` is true, narrow with `query` and say that the first list was cut short.
    - If `mine` returns nothing, say that they own no controls here. Do not switch to everyone's controls without saying so.
-4. Skip controls that do not apply. Call `get_control` for those where `requirementCounts.implemented` is below `inScope`, or `evidenceFreshness` is `none` or `expired`. If there are more than about 25, start with those and say how many are left: SteadMark limits requests per minute. A requirement is a gap when it is in scope and its `evidenceIds` is empty.
+4. Skip controls that do not apply. Call `get_control` for those where `requirementCounts.implemented` is below `inScope`, or `evidenceFreshness` is `none` or `expired`. If there are more than about 25, start with those and say how many are left: SteadMark limits requests per minute. A requirement is a gap when it is in scope and its `evidenceIds` is empty. To explain a status, read [references/statuses.md](references/statuses.md).
 
 ## Order
 
@@ -23,7 +23,7 @@ This only reads. It changes nothing.
 
 ## Answer
 
-Start with the count, for example "7 of your 12 controls still need evidence". Then a short list: the control, what the requirement asks for in plain words, and a kind of file that usually proves it. Mark that last part as your suggestion.
+Start with the count, for example "7 of your 12 controls still need evidence". Then a short list: the control, what the requirement asks for in plain words, and a kind of file that usually proves it. Mark that last part as your suggestion; [references/evidence-examples.md](references/evidence-examples.md) has examples.
 
 - You can see the names of stored files, not what is in them. Never say that a file is good enough.
 - Do not call the organisation "compliant" or "ready". Report what is recorded and what is missing.

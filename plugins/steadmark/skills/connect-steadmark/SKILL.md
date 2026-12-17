@@ -40,4 +40,4 @@ These commands never show the key, so you may run them. App names: `claude-code`
 - Status is fine but the tools are missing: restart the AI app, then run the update command.
 - Removing it here does not end the connection in SteadMark. They do that under **AI agents**.
 
-Show any other message exactly as it is.
+For any other message, read [references/troubleshooting.md](references/troubleshooting.md). Show the message exactly as it is.
