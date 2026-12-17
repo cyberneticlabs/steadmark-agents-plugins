@@ -39,7 +39,7 @@ const APPS = {
 }
 type AppName = keyof typeof APPS
 const isApp = (name: unknown): name is AppName => typeof name === 'string' && Object.hasOwn(APPS, name)
-const REPOSITORY = 'cyberneticlabs/steadmark-mcp'
+const REPOSITORY = 'cyberneticlabs/steadmark-agents-plugins'
 const PLUGIN_COMMANDS: Partial<Record<AppName, string[]>> = {
   'claude-code': [`claude plugin marketplace add ${REPOSITORY}`, 'claude plugin install steadmark@steadmark'],
   'codex': [`codex plugin marketplace add ${REPOSITORY}`, 'codex plugin add steadmark@steadmark'],
