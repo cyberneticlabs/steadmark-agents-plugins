@@ -2,7 +2,7 @@
 
 Use SteadMark from the AI app you already have. Ask it what is missing for your next audit, hand it a file as evidence, or have it draft an update for you to approve.
 
-> **Preview.** This package is not on npm yet, so commands that start with `npx` do not work yet. Until then, [install from source](#install-from-source).
+> **Preview.** This package is not on npm yet, so commands that start with `npx` do not work yet. Until then, [let your AI app set it up](#let-your-ai-app-set-it-up) or [install from source](#install-from-source) yourself.
 
 ## Connect
 
@@ -13,6 +13,44 @@ Use SteadMark from the AI app you already have. Ask it what is missing for your 
 You need [Node.js](https://nodejs.org) 20 or newer, and an owner or admin who has turned on AI apps for your organisation.
 
 Works with Claude Code, Codex, Claude Desktop, Cursor and VS Code. Web and mobile AI apps (claude.ai, ChatGPT) cannot connect yet.
+
+## Let your AI app set it up
+
+For an AI app that can run commands, such as Claude Code, Codex or Cursor. Paste this into it:
+
+```text
+Set up SteadMark for me in this AI app.
+Source: https://github.com/cyberneticlabs/steadmark-agents-plugins
+
+Rules:
+- My SteadMark connection key (it starts with "smk1.") is a secret. Never ask for
+  it, never run a command that contains it, and never read ~/.config/steadmark-mcp/.
+- Commands that start with "npx -y @steadmark/mcp" do not work yet, even if a skill
+  mentions them. Use "node <folder>/steadmark-mcp.mjs" instead.
+- If a step fails, show me the exact message and stop.
+
+Steps:
+1. Check that git and Node.js 20 or newer are installed.
+2. Clone the source into a "steadmark-agents-plugins" folder in my home folder. If it
+   is already there, run "git pull" in it. Then run "npm ci" and "npm run build" there.
+3. Install the skills.
+   - Claude Code: claude plugin marketplace add cyberneticlabs/steadmark-agents-plugins
+     then: claude plugin install steadmark@steadmark
+   - Codex: codex plugin marketplace add cyberneticlabs/steadmark-agents-plugins
+     then: codex plugin add steadmark@steadmark
+   - Another app: node <folder>/steadmark-mcp.mjs install-skills <the folder this app
+     reads skills from>. If it says skills are already there, ask me before using --force.
+4. Do not connect it yourself. Give me this command with the real full path, to run in
+   a separate terminal window:
+     node "<folder>/steadmark-mcp.mjs" connect --app <app>
+   where <app> is claude-code, codex, claude-desktop, cursor or vscode. If this app is
+   not one of these, show me "Set it up by hand" in the README instead.
+   Tell me to open SteadMark, go to AI agents > Connect, choose this app, copy only the
+   part of the command that starts with "smk1.", and paste it when the terminal asks.
+5. Tell me to restart this app and then ask: "What can you do in SteadMark?"
+```
+
+Your AI app does everything except the key: you paste that yourself in step 4, so it never appears in the chat.
 
 ## Install from source
 
