@@ -123,4 +123,6 @@ The version on your computer stays as it is until you run the update command. Pl
 
 ## Development
 
-`npm test` runs everything against a stand-in server, with no account needed. `npm run check:package` checks what would be published.
+The program is written in TypeScript in `src/steadmark-mcp.mts`. Run `npm ci` once, then `npm run build` compiles it to `steadmark-mcp.mjs`, the one file that is published. That file is not in git.
+
+`npm test` builds it and runs everything against a stand-in server, with no account needed. `npm run check:package` checks what would be published.

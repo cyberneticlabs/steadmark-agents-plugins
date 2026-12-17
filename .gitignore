@@ -1,4 +1,5 @@
 node_modules/
+/steadmark-mcp.mjs
 *.tgz
 .env*
 .DS_Store
