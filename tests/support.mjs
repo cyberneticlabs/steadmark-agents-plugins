@@ -59,7 +59,7 @@ export function computer({ programs = ['claude', 'codex', 'code'] } = {}) {
   }
   const system = WINDOWS ? `${process.env.SystemRoot}\\System32` : '/usr/bin:/bin'
   // The real programs may live in /usr/bin too; the stand-ins come first, and a test that needs one missing uses an app only found on PATH.
-  const env = { PATH: `${bin}${delimiter}${system}`, HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), SystemRoot: process.env.SystemRoot ?? '', comspec: process.env.comspec ?? '' }
+  const env = { PATH: `${bin}${delimiter}${system}`, HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), SystemRoot: process.env.SystemRoot ?? '', PATHEXT: process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD', comspec: process.env.comspec ?? '' }
   const path = (...parts) => join(home, ...parts)
   return {
     home,
