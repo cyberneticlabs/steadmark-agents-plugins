@@ -2,7 +2,7 @@
 
 Use SteadMark from the AI app you already have. Ask it what is missing for your next audit, hand it a file as evidence, or have it draft an update for you to approve.
 
-> **Preview.** This package is not on npm yet, so the commands below do not work yet.
+> **Preview.** This package is not on npm yet, so commands that start with `npx` do not work yet. Until then, [install from source](#install-from-source).
 
 ## Connect
 
@@ -13,6 +13,59 @@ Use SteadMark from the AI app you already have. Ask it what is missing for your 
 You need [Node.js](https://nodejs.org) 20 or newer, and an owner or admin who has turned on AI apps for your organisation.
 
 Works with Claude Code, Codex, Claude Desktop, Cursor and VS Code. Web and mobile AI apps (claude.ai, ChatGPT) cannot connect yet.
+
+## Install from source
+
+You need [Git](https://git-scm.com) and Node.js 20 or newer.
+
+1. Download and build the program:
+
+   ```
+   git clone https://github.com/cyberneticlabs/steadmark-agents-plugins.git
+   cd steadmark-agents-plugins
+   npm ci
+   npm run build
+   ```
+
+2. In SteadMark, open **AI agents → Connect** and choose your AI app. From the command it shows, copy only the connection key: the part that starts with `smk1.`
+3. Connect your AI app, and paste the key when asked. It is not shown.
+
+   ```
+   node steadmark-mcp.mjs connect --app claude-code
+   ```
+
+   Use `codex`, `claude-desktop`, `cursor` or `vscode` for another app.
+4. Restart the AI app.
+
+The program copies itself to `~/.config/steadmark-mcp/bin/`, so you may delete the downloaded folder afterwards. To update, download and build it again, then run `node steadmark-mcp.mjs update`.
+
+## Set it up by hand with `STEADMARK_KEY`
+
+For an AI app that is not in the list but can start a local MCP server. Install from source up to step 2, then add this to the app's MCP settings:
+
+```json
+{
+  "mcpServers": {
+    "steadmark": {
+      "command": "node",
+      "args": ["/full/path/to/steadmark-agents-plugins/steadmark-mcp.mjs", "bridge", "--profile", "my-app"],
+      "env": { "STEADMARK_KEY": "<your connection key, starting with smk1.>" }
+    }
+  }
+}
+```
+
+| Setting | Meaning |
+|---|---|
+| `STEADMARK_KEY` | Your connection key from **AI agents → Connect** |
+| `--profile` | A name you choose for this app: letters, digits, `-` and `_` |
+
+- Keep the downloaded folder: the app starts the program from there.
+- The key is stored on your computer the first time the app starts SteadMark. After that you can take `STEADMARK_KEY` out of the settings.
+- To replace the key, put the new one in `STEADMARK_KEY` and restart the app.
+- To remove it, take `steadmark` out of the app's settings and delete `~/.config/steadmark-mcp/my-app.json`.
+
+**The key is a secret.** Anyone who has it can use SteadMark as you. Never commit it, share it or paste it into a chat.
 
 ## What to ask
 
@@ -113,7 +166,7 @@ App names: `claude-code`, `codex`, `claude-desktop`, `cursor`, `vscode`. Removin
 - **What is stored.** `~/.config/steadmark-mcp/<app>.json` holds that person's key and a short-lived access token. `~/.config/steadmark-mcp/bin/` holds a copy of this program. On macOS and Linux only that user account can read them (folder 0700, file 0600). On Windows they have the protection of the user's profile folder and nothing more.
 - **What leaves the computer.** Requests from the AI app to SteadMark, and files the person chooses to upload. There is no usage tracking. What the AI app does with SteadMark's answers is governed by your agreement with its vendor.
 - **The key in the terminal.** The one-line command contains the key, so it stays in the terminal's history. To avoid that, run `npx -y @steadmark/mcp connect --app <app>` without a key and paste it when asked; it is not shown.
-- **The key in app settings.** The "Add to Cursor" and "Add to VS Code" buttons store the key in that app's settings.
+- **The key in app settings.** The "Add to Cursor" and "Add to VS Code" buttons store the key in that app's settings. So does a set-up by hand with `STEADMARK_KEY`, until the person takes it out.
 - **If a key may have leaked.** Reconnect or remove the app in SteadMark → AI agents. SteadMark refuses the old connection at once.
 - **What it sends** is described in [docs/protocol.md](docs/protocol.md).
 
